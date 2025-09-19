@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Steal a Brainrot — Mini Clone</title>
+<style>
+  :root{
+    --bg:#0f1724;--card:#111827;--muted:#94a3b8;--accent:#7c3aed;
+    --glass: rgba(255,255,255,0.03);
+    font-family: Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#051025 0%,#07182a 100%);color:#e6eef6}
+  .app{max-width:1100px;margin:24px auto;padding:18px;display:grid;grid-template-columns:1fr 360px;gap:18px}
+  header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--glass);border-radius:12px;backdrop-filter: blur(6px)}
+  h1{font-size:20px;margin:0}
+  .main{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:14px;border-radius:12px}
+  .panel{background:var(--card);padding:12px;border-radius:10px;margin-bottom:12px}
+  .shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:8px;border-radius:8px;text-align:center;cursor:pointer;border:1px solid rgba(255,255,255,0.02)}
+  .rarity-common{box-shadow:inset 0 0 0 2px rgba(255,255,255,0.02)}
+  .rarity-rare{box-shadow:0 6px 18px rgba(124,58,237,0.09);border:1px solid rgba(124,58,237,0.15)}
+  .rarity-epic{box-shadow:0 10px 30px rgba(236,72,153,0.08);border:1px solid rgba(236,72,153,0.12)}
+  .big{font-size:28px}
+  .controls{display:flex;gap:8px;align-items:center}
+  button{background:var(--accent);border:none;padding:8px 12px;border-radius:8px;color:white;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+  .right{padding:12px}
+  .stat{display:flex;justify-content:space-between;margin:6px 0;font-size:14px;color:var(--muted)}
+  .inventory{display:flex;gap:8px;flex-wrap:wrap}
+  .inv-item{padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02)}
+  footer{grid-column:1/-1;text-align:center;color:var(--muted);font-size:13px;margin-top:8px}
+  .cooldown{opacity:0.8;font-size:13px;color:#fca5a5}
+  .leaderboard{max-height:180px;overflow:auto;padding-right:6px}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:8px 6px;border-bottom:1px dashed rgba(255,255,255,0.02)}
+  .hint{color:var(--muted);font-size:13px}
+  @media (max-width:880px){.app{grid-template-columns:1fr;}.right{order:2}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div>
+      <h1>Steal a Brainrot — Mini Clone</h1>
+      <div class="hint">Collect, steal, rebirth. Local save only.</div>
+    </div>
+    <div class="controls">
+      <div id="coins" class="big">💰 0</div>
+      <button id="saveBtn" class="ghost">Save</button>
+      <button id="resetBtn" class="ghost">Reset</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="panel" id="playPanel">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Playground</strong>
+        <div class="hint">Your collection and actions</div>
+      </div>
+      <div class="stat"><div>Coins</div><div id="coinsStat">0</div></div>
+      <div class="stat"><div>Rebirths</div><div id="rebirthStat">0</div></div>
+      <div class="stat"><div>Multiplier</div><div id="multStat">x1</div></div>
+
+      <div style="margin-top:10px;display:flex;gap:10px">
+        <button id="workBtn">Work (+ coins)</button>
+        <button id="stealBtn">Steal (from AI)</button>
+        <button id="rebirthBtn">Rebirth</button>
+      </div>
+      <div style="margin-top:10px">
+        <div class="panel">
+          <strong>Your Collection</strong>
+          <div id="inventory" class="inventory" style="margin-top:8px"></div>
+          <div id="emptyInv" class="hint" style="margin-top:6px">You don't have any brainrots yet — buy some from the Shop.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <strong>Shop</strong>
+      <div class="hint" style="margin-bottom:8px">Click to buy a brainrot. Prices scale with rarity.</div>
+      <div id="shop" class="shop-grid"></div>
+    </div>
+
+    <div class="panel">
+      <strong>Activity Log</strong>
+      <div id="log" style="max-height:160px;overflow:auto;margin-top:8px" class="hint"></div>
+    </div>
+
+  </div>
+
+  <aside class="right">
+    <div class="panel">
+      <strong>Steal Cooldown</strong>
+      <div id="cooldownText" class="cooldown">Ready</div>
+      <div style="margin-top:8px">
+        <strong>Leaderboard (local)</strong>
+        <div class="leaderboard" id="leaderboard"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <strong>Settings</strong>
+      <div style="margin-top:8px">
+        <label><input type="checkbox" id="soundToggle" checked> Sound</label><br>
+        <label style="display:block;margin-top:6px">Player name:<br>
+          <input id="playerName" style="width:100%;margin-top:6px;padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,0.04)" placeholder="Your name">
+        </label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <strong>Tips</strong>
+      <div class="hint" style="margin-top:8px">
+        - Work gives safe coins.<br>
+        - Steal can net rare brainrots but may fail.<br>
+        - Rebirth resets coins & collection for permanent multiplier.
+      </div>
+    </div>
+  </aside>
+
+  <footer>Made for fun — original game inspired, not a copy. All data stored locally in your browser.</footer>
+</div>
+
+<script>
+(() => {
+  // ----- Data & initial sets -----
+  const BRAINROTS = [
+    {id:'b1', name:'Glitchy Blob', emoji:'🧠✨', rarity:'common', basePrice:50},
+    {id:'b2', name:'Moldy Muse', emoji:'🧠🫥', rarity:'common', basePrice:70},
+    {id:'b3', name:'Cottonbrain', emoji:'🧠☁️', rarity:'rare', basePrice:300},
+    {id:'b4', name:'Pixel Peeper', emoji:'🧠🟪', rarity:'rare', basePrice:450},
+    {id:'b5', name:'Neon Noodle', emoji:'🧠🔮', rarity:'epic', basePrice:1200},
+    {id:'b6', name:'Royal Rot', emoji:'🧠👑', rarity:'epic', basePrice:2500}
+  ];
+  const rarityOrder = {common:1, rare:2, epic:3};
+  const rarityColors = {common:'rarity-common', rare:'rarity-rare', epic:'rarity-epic'};
+
+  // ----- State -----
+  let state = {
+    name: localStorage.getItem('sabr_name') || '',
+    coins: 0,
+    collection: [], // array of ids
+    rebirths: 0,
+    stealCooldownUntil: 0,
+    leaderboard: JSON.parse(localStorage.getItem('sabr_lb')||'[]')
+  };
+
+  // Load saved
+  const saved = JSON.parse(localStorage.getItem('sabr_state') || 'null');
+  if(saved){
+    state = Object.assign(state, saved);
+  }
+
+  // ----- Helpers -----
+  const ui = {
+    coins: document.getElementById('coins'),
+    coinsStat: document.getElementById('coinsStat'),
+    rebirthStat: document.getElementById('rebirthStat'),
+    multStat: document.getElementById('multStat'),
+    inventory: document.getElementById('inventory'),
+    emptyInv: document.getElementById('emptyInv'),
+    shop: document.getElementById('shop'),
+    log: document.getElementById('log'),
+    stealBtn: document.getElementById('stealBtn'),
+    workBtn: document.getElementById('workBtn'),
+    rebirthBtn: document.getElementById('rebirthBtn'),
+    cooldownText: document.getElementById('cooldownText'),
+    leaderboard: document.getElementById('leaderboard'),
+    playerName: document.getElementById('playerName')
+  };
+
+  // Save state
+  function saveState(){
+    localStorage.setItem('sabr_state', JSON.stringify({
+      name: state.name,
+      coins: state.coins,
+      collection: state.collection,
+      rebirths: state.rebirths,
+      stealCooldownUntil: state.stealCooldownUntil
+    }));
+    localStorage.setItem('sabr_lb', JSON.stringify(state.leaderboard));
+    localStorage.setItem('sabr_name', state.name);
+    appendLog('Game saved.');
+    render();
+  }
+
+  // Reset
+  function resetAll(){
+    if(!confirm('Reset local game data? This will clear collection and coins.')) return;
+    localStorage.removeItem('sabr_state');
+    localStorage.removeItem('sabr_lb');
+    state = {name:'', coins:0, collection:[], rebirths:0, stealCooldownUntil:0, leaderboard:[]};
+    ui.playerName.value = '';
+    appendLog('Game reset.');
+    render();
+  }
+
+  // Append log
+  function appendLog(text){
+    const el = document.createElement('div');
+    el.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+    ui.log.prepend(el);
+    // trim
+    while(ui.log.children.length > 200) ui.log.removeChild(ui.log.lastChild);
+  }
+
+  // Multiplier
+  function multiplier(){ return 1 + state.rebirths * 0.15; }
+
+  // Purchase
+  function buy(id){
+    const item = BRAINROTS.find(b=>b.id===id);
+    if(!item) return;
+    const price = Math.floor(item.basePrice * (1 + state.collection.length*0.03));
+    if(state.coins < price){ appendLog('Not enough coins to buy ' + item.name); return; }
+    state.coins -= price;
+    state.collection.push({id:item.id, name:item.name, emoji:item.emoji, rarity:item.rarity, boughtAt:Date.now()});
+    appendLog('Bought ' + item.name + ' for ' + price + ' coins.');
+    saveState();
+  }
+
+  // Work
+  function work(){
+    const gain = Math.floor(20 * multiplier());
+    state.coins += gain;
+    appendLog('Worked and earned ' + gain + ' coins.');
+    saveState();
+  }
+
+  // Steal (from AI)
+  function steal(){
+    const now = Date.now();
+    if(now < state.stealCooldownUntil){
+      appendLog('Steal is on cooldown.');
+      return;
+    }
+    // cost of attempt
+    const risk = Math.random();
+    const succeed = risk > 0.35; // 65% success chance
+    const rollRare = Math.random();
+    const aiPool = generateAIPlayer();
+    state.stealCooldownUntil = now + (30_000 - Math.min(25_000, state.rebirths*1_000)); // cooldown 30s minus rebirth benefit
+    if(succeed){
+      // pick random brainrot from aiPool
+      const picked = aiPool[Math.floor(Math.random()*aiPool.length)];
+      // determine rarity outcome bias — rarer if rollRare high
+      let chosen;
+      if(rollRare > 0.92){
+        chosen = BRAINROTS.filter(b=>b.rarity==='epic')[Math.floor(Math.random()*BRAINROTS.filter(b=>b.rarity==='epic').length)];
+      } else if(rollRare > 0.7){
+        chosen = BRAINROTS.filter(b=>b.rarity==='rare')[Math.floor(Math.random()*BRAINROTS.filter(b=>b.rarity==='rare').length)];
+      } else {
+        chosen = BRAINROTS.filter(b=>b.rarity==='common')[Math.floor(Math.random()*BRAINROTS.filter(b=>b.rarity==='common').length)];
+      }
+      state.collection.push({id:chosen.id, name:chosen.name, emoji:chosen.emoji, rarity:chosen.rarity, boughtAt:Date.now(), stolenFrom: aiPool.name || 'AI'});
+      const rewardCoins = Math.floor((chosen.basePrice/6) * multiplier());
+      state.coins += rewardCoins;
+      appendLog('Steal success! You stole ' + chosen.name + ' and gained ' + rewardCoins + ' coins.');
+      // add to leaderboard
+      addToLeaderboard({name: state.name || 'Player', score: state.coins});
+    } else {
+      const penalty = Math.floor(10 * multiplier());
+      state.coins = Math.max(0, state.coins - penalty);
+      appendLog('Steal failed. You lost ' + penalty + ' coins and got chased off.');
+    }
+    saveState();
+  }
+
+  // Rebirth
+  function rebirth(){
+    if(state.coins < 5000){
+      appendLog('You need at least 5,000 coins to rebirth.');
+      return;
+    }
+    if(!confirm('Rebirth: reset coins and collection for +0.15 permanent multiplier. Proceed?')) return;
+    state.rebirths += 1;
+    state.coins = 0;
+    state.collection = [];
+    appendLog('You rebirthed! Total rebirths: ' + state.rebirths);
+    saveState();
+  }
+
+  // Leaderboard helpers
+  function addToLeaderboard(entry){
+    state.leaderboard.push({name:entry.name, score:entry.score, at:Date.now()});
+    // keep top 10 by score
+    state.leaderboard.sort((a,b)=>b.score - a.score);
+    state.leaderboard = state.leaderboard.slice(0,10);
+    localStorage.setItem('sabr_lb', JSON.stringify(state.leaderboard));
+  }
+
+  // Fake AI player generator
+  function generateAIPlayer(){
+    const names = ['LilByte','MemeLad','Turbo','Zee','Quirk'];
+    const name = names[Math.floor(Math.random()*names.length)];
+    // AI holds 1-3 random brainrots
+    const count = 1 + Math.floor(Math.random()*3);
+    let pool = [];
+    for(let i=0;i<count;i++){
+      pool.push(BRAINROTS[Math.floor(Math.random()*BRAINROTS.length)]);
+    }
+    pool.name = name;
+    return pool;
+  }
+
+  // ----- UI Rendering -----
+  function render(){
+    ui.coins.textContent = '💰 ' + state.coins;
+    ui.coinsStat.textContent = state.coins;
+    ui.rebirthStat.textContent = state.rebirths;
+    ui.multStat.textContent = 'x' + multiplier().toFixed(2);
+    ui.playerName.value = state.name || '';
+
+    // Shop
+    ui.shop.innerHTML = '';
+    BRAINROTS.forEach(b=>{
+      const price = Math.floor(b.basePrice * (1 + state.collection.length*0.03));
+      const div = document.createElement('div');
+      div.className = 'card ' + rarityColors[b.rarity];
+      div.innerHTML = `<div style="font-size:22px">${b.emoji}</div><div style="font-weight:600">${b.name}</div><div class="hint">${b.rarity.toUpperCase()}</div><div style="margin-top:6px">Price: ${price}</div>`;
+      div.onclick = ()=> buy(b.id);
+      ui.shop.appendChild(div);
+    });
+
+    // Inventory
+    ui.inventory.innerHTML = '';
+    if(state.collection.length===0){
+      ui.emptyInv.style.display = 'block';
+    } else {
+      ui.emptyInv.style.display = 'none';
+      state.collection.slice().reverse().forEach(it=>{
+        const el = document.createElement('div');
+        el.className = 'inv-item';
+        el.title = it.name + ' — ' + it.rarity;
+        el.innerHTML = `<div style="font-size:20px">${it.emoji}</div><div style="font-size:12px">${it.name}</div>`;
+        ui.inventory.appendChild(el);
+      });
+    }
+
+    // Cooldown label
+    const now = Date.now();
+    if(now < state.stealCooldownUntil){
+      const sec = Math.ceil((state.stealCooldownUntil - now)/1000);
+      ui.cooldownText.textContent = `Cooldown: ${sec}s`;
+      ui.stealBtn.disabled = true;
+    } else {
+      ui.cooldownText.textContent = 'Ready';
+      ui.stealBtn.disabled = false;
+    }
+
+    // Leaderboard
+    ui.leaderboard.innerHTML = '';
+    if(state.leaderboard.length===0){
+      ui.leaderboard.innerHTML = '<div class="hint">No scores yet — steal or save to post your score.</div>';
+    } else {
+      state.leaderboard.forEach((r, idx) => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = `<div>#${idx+1} ${escapeHtml(r.name)}</div><div>${r.score}</div>`;
+        ui.leaderboard.appendChild(row);
+      });
+    }
+  }
+
+  // small helper
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g,c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  // ----- Bind UI -----
+  ui.workBtn.onclick = ()=> { work(); };
+  ui.stealBtn.onclick = ()=> { steal(); };
+  ui.rebirthBtn.onclick = ()=> { rebirth(); };
+  document.getElementById('saveBtn').onclick = ()=> saveState();
+  document.getElementById('resetBtn').onclick = ()=> resetAll();
+
+  // Player name update
+  ui.playerName.onchange = (e)=> { state.name = e.target.value.trim(); localStorage.setItem('sabr_name', state.name); appendLog('Name set to ' + (state.name || 'Player')); saveState(); }
+
+  // Sound toggle (stub)
+  document.getElementById('soundToggle').onchange = (e)=> appendLog('Sound ' + (e.target.checked ? 'enabled' : 'disabled'));
+
+  // Save periodically
+  setInterval(()=> { localStorage.setItem('sabr_state', JSON.stringify({
+    name: state.name, coins: state.coins, collection: state.collection, rebirths: state.rebirths, stealCooldownUntil: state.stealCooldownUntil
+  })); }, 5000);
+
+  // Render loop for cooldown
+  setInterval(render, 1000);
+  render();
+
+  // Initial welcome
+  appendLog('Welcome! Tip: click Work to earn coins, or Shop to buy brainrots.');
+})();
+</script>
+</body>
+</html>
